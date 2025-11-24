@@ -1,0 +1,91 @@
+import { useNavigate } from "react-router-dom";
+
+// --- SVG 图标 ---
+const Icons = {
+  ArrowLeft: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M11.03 3.97a.75.75 0 010 1.06l-6.22 6.22H21a.75.75 0 010 1.5H4.81l6.22 6.22a.75.75 0 11-1.06 1.06l-7.5-7.5a.75.75 0 010-1.06l7.5-7.5a.75.75 0 011.06 0z" clipRule="evenodd" /></svg>,
+  Folder: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path d="M19.5 21a3 3 0 003-3v-4.5a3 3 0 00-3-3h-15a3 3 0 00-3 3V18a3 3 0 003 3h15zM1.5 10.146V6a3 3 0 013-3h5.379a2.25 2.25 0 011.59.659l2.122 2.121c.14.141.331.22.53.22H19.5a3 3 0 013 3v1.146A4.483 4.483 0 0019.5 9h-15a4.483 4.483 0 00-3 1.146z" /></svg>,
+  Plus: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M12 3.75a.75.75 0 01.75.75v6.75h6.75a.75.75 0 010 1.5h-6.75v6.75a.75.75 0 01-1.5 0v-6.75H4.5a.75.75 0 010-1.5h6.75V4.5a.75.75 0 01.75-.75z" clipRule="evenodd" /></svg>,
+  FileLines: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M5.625 1.5H9a3.75 3.75 0 013.75 3.75v1.875c0 1.036.84 1.875 1.875 1.875H16.5a3.75 3.75 0 013.75 3.75v7.875c0 1.035-.84 1.875-1.875 1.875H5.625a1.875 1.875 0 01-1.875-1.875V3.375c0-1.036.84-1.875 1.875-1.875zM12.75 12a.75.75 0 00-1.5 0v2.25H9a.75.75 0 000 1.5h2.25V18a.75.75 0 001.5 0v-2.25H15a.75.75 0 000-1.5h-2.25V12z" clipRule="evenodd" /><path d="M14.25 5.25a5.23 5.23 0 00-1.279-3.434 9.768 9.768 0 016.963 6.963A5.23 5.23 0 0016.5 7.5h-1.875a.375.375 0 01-.375-.375V5.25z" /></svg>,
+  ChevronRight: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M16.28 11.47a.75.75 0 010 1.06l-7.5 7.5a.75.75 0 01-1.06-1.06L14.69 12 7.72 5.03a.75.75 0 011.06-1.06l7.5 7.5z" clipRule="evenodd" /></svg>,
+};
+
+const FileExplorer = ({ 
+  viewData, 
+  currentId, 
+  sortedItems, // ✨ 新增：接收排序后的列表
+  onLoadNode, 
+  onCreateItem,
+  onContextMenu,
+  onDropItem
+}) => {
+  const navigate = useNavigate();
+
+  return (
+    <div className="w-72 h-full flex flex-col shrink-0 
+                    bg-white/60 dark:bg-[#1e293b]/60 backdrop-blur-2xl 
+                    border border-white/40 dark:border-white/10 
+                    rounded-3xl shadow-xl overflow-hidden transition-all duration-300">
+      
+      {/* 顶部 */}
+      <div className="h-14 flex items-center justify-between px-5 border-b border-gray-200/50 dark:border-white/10 shrink-0 bg-white/30 dark:bg-white/5">
+        <span className="font-bold text-lg tracking-tight text-slate-800 dark:text-white flex items-center gap-2">
+           <Icons.Folder className="w-5 h-5 text-blue-500" /> 
+           <span className="truncate max-w-[120px]">{viewData.info.name}</span>
+        </span>
+        <div className="flex gap-1">
+          <button onClick={() => onCreateItem('folder')} className="p-1.5 hover:bg-white/50 dark:hover:bg-white/10 rounded-md text-gray-500 dark:text-gray-300 transition-colors" title="New Folder">
+            <Icons.Folder className="w-4 h-4" />
+          </button>
+          <button onClick={() => onCreateItem('file')} className="p-1.5 hover:bg-white/50 dark:hover:bg-white/10 rounded-md text-gray-500 dark:text-gray-300 transition-colors" title="New Note">
+            <Icons.Plus className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* 列表区域：右键空白处触发菜单 */}
+      <div 
+        className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar"
+        onContextMenu={(e) => onContextMenu(e, null)} // ✨ null 表示点击的是空白背景
+      >
+        {viewData.info.id !== 'root' && viewData.info.parent_id && (
+          <div onClick={() => onLoadNode(viewData.info.parent_id)} 
+               className="flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-white/40 dark:hover:bg-white/10 text-gray-500 dark:text-gray-400 text-sm font-bold opacity-80 mb-2">
+            <Icons.ArrowLeft className="w-4 h-4" /> Up Level
+          </div>
+        )}
+
+        {sortedItems.map((item) => ( // ✨ 使用 sortedItems
+          <div 
+            key={item.id}
+            onClick={() => onLoadNode(item.id)}
+            onContextMenu={(e) => onContextMenu(e, item)} // ✨ 传入 item 对象
+            className={`
+              group flex items-center gap-3 p-2.5 rounded-xl cursor-pointer transition-all duration-200 select-none
+              ${currentId === item.id 
+                ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/30' 
+                : 'hover:bg-white/50 dark:hover:bg-white/5 hover:shadow-sm text-slate-700 dark:text-slate-200'}
+            `}
+          >
+            <div className={`shrink-0 ${currentId === item.id ? 'text-white' : (item.type === 'folder' ? 'text-yellow-500' : 'text-blue-400')}`}>
+              {item.type === 'folder' ? <Icons.Folder className="w-5 h-5" /> : <Icons.FileLines className="w-5 h-5" />}
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="truncate text-sm font-bold">{item.name}</div>
+              <div className={`text-[10px] truncate ${currentId === item.id ? 'text-white/60' : 'text-gray-400 dark:text-gray-500'}`}>
+                {item.date}
+              </div>
+            </div>
+            {item.type === 'folder' && <Icons.ChevronRight className={`w-3 h-3 opacity-0 group-hover:opacity-50 ${currentId === item.id ? 'text-white' : 'text-gray-400'}`} />}
+          </div>
+        ))}
+
+        {sortedItems.length === 0 && <div className="text-center py-10 text-gray-400 text-xs font-medium">Empty Folder</div>}
+        
+        {/* 底部占位，确保空白处足够大，方便右键 */}
+        <div className="h-20 w-full"></div>
+      </div>
+    </div>
+  );
+};
+
+export default FileExplorer;
