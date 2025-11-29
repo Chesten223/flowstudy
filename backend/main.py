@@ -109,10 +109,13 @@ async def save_note(data: dict = Body(...)):
     """保存笔记内容"""
     note_id = data.get("id")
     content = data.get("content")
+    name = data.get("name")  # 新增
     
     item = next((f for f in DB_FILES if f['id'] == note_id), None)
     if item and item['type'] == 'file':
         item['content'] = content
+        if name:
+             item['name'] = name # 新增
         item['date'] = datetime.now().strftime("%Y-%m-%d")
         return {"success": True}
     return {"success": False, "msg": "Not found"}

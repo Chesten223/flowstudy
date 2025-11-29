@@ -44,7 +44,7 @@ const TopBar = () => {
 
   return (
     <>
-    <div className="fixed top-0 left-0 w-full h-16 z-[90] flex justify-center group pointer-events-none">
+    <div className="fixed top-0 left-0 w-full h-[21px] z-[90] flex justify-center group pointer-events-none">
       <div 
         className="w-[60%] h-full pointer-events-auto flex justify-center"
         onMouseEnter={() => setShow(true)}
@@ -57,11 +57,11 @@ const TopBar = () => {
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -100, opacity: 0 }}
               transition={{ type: "spring", stiffness: 200, damping: 22 }}
-              className="absolute top-0 w-full md:w-[600px] h-14 
-                         dark:bg-black/60 bg-white/60 backdrop-blur-xl 
+              className="absolute top-0 w-full md:w-[800px] h-20 
+                         dark:bg-black/80 bg-white/80 backdrop-blur-2xl 
                          border-b border-x dark:border-white/10 border-white/40 
                          dark:text-white text-gray-800
-                         rounded-b-3xl flex items-center justify-between px-6 shadow-2xl z-[91]"
+                         rounded-b-3xl flex items-center justify-between px-10 shadow-2xl z-[91]"
             >
               {/* 番茄钟 */}
               <div className="flex items-center gap-3">

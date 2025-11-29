@@ -2,7 +2,8 @@
 __pycache__/
 *.py[codz]
 *$py.class
-
+frontend\repomix-output.xml
+repomix-output.xml
 # C extensions
 *.so
 

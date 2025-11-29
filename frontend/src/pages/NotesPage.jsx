@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { motion } from "framer-motion";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import FileExplorer from "../components/FileExplorer";
@@ -23,6 +24,7 @@ const NotesPage = () => {
   const [currentId, setCurrentId] = useState("root");
   const [viewData, setViewData] = useState({ info: {id:'root', type:'folder', name:'Library'}, items: [], breadcrumbs: [] });
   const [content, setContent] = useState("");
+  const [activeFile, setActiveFile] = useState(null);
   
   // UI States
   const [viewMode, setViewMode] = useState("split"); 
@@ -43,9 +45,25 @@ const NotesPage = () => {
   const loadNode = async (id) => {
     try {
       const res = await axios.get(`http://localhost:8000/api/notes/view?id=${id}`);
-      setViewData(res.data);
+      const targetData = res.data;
+
       setCurrentId(id);
-      if (res.data.info.type === 'file') setContent(res.data.info.content || "");
+
+      if (targetData.info.type === 'folder') {
+        // A. 如果点击的是文件夹
+        setViewData(targetData);
+        setActiveFile(null); // 清空当前编辑文件，显示空状态或文件夹信息
+      } else {
+        // B. 如果点击的是文件
+        setActiveFile(targetData.info); // ✨ 关键：把文件信息存到这里
+        setContent(targetData.info.content || "");
+        
+        // 只有当侧边栏显示的不是该文件的父级时，才去更新侧边栏
+        if (viewData.info.id !== targetData.info.parent_id) {
+           const parentRes = await axios.get(`http://localhost:8000/api/notes/view?id=${targetData.info.parent_id}`);
+           setViewData(parentRes.data);
+        }
+      }
     } catch (error) { console.error(error); }
   };
 
@@ -75,9 +93,41 @@ const NotesPage = () => {
     });
   }, [viewData.items, sortConfig]);
 
-  const saveNote = async () => {
-    if (viewData.info.type !== 'file') return;
-    try { await axios.post("http://localhost:8000/api/notes/save", { id: currentId, content: content }); } catch (e) { alert("Save failed"); }
+  const saveNote = async (newTitle, newContent) => {
+    // 1. 安全检查：如果没打开文件或者是文件夹，直接返回
+    if (!activeFile || activeFile.type !== 'file') return;
+    
+    // 2. 准备数据：优先使用传入的参数(来自子组件的最新值)，否则使用当前state
+    const contentToSave = newContent !== undefined ? newContent : content;
+    const titleToSave = newTitle !== undefined ? newTitle : activeFile.name;
+
+    try {
+        // 3. 发送请求给后端 (后端需要支持 name 字段更新)
+        await axios.post("http://localhost:8000/api/notes/save", {
+            id: currentId,
+            content: contentToSave,
+            name: titleToSave
+        });
+        
+        // 4. 前端状态更新 (无需刷新页面)
+        // 更新当前正在编辑的文件对象，防止它变回旧名字
+        setActiveFile(prev => ({ ...prev, name: titleToSave, content: contentToSave }));
+        
+        // 更新左侧列表中的显示
+        setViewData(prev => ({
+            ...prev,
+            items: prev.items.map(item =>
+                item.id === currentId ? { ...item, name: titleToSave } : item
+            )
+        }));
+        
+        // 可选：给个轻微的反馈
+        console.log("Saved successfully");
+        
+    } catch (e) {
+        console.error(e);
+        alert("Save failed");
+    }
   };
 
   const createItem = async () => {
@@ -126,7 +176,7 @@ const NotesPage = () => {
     >
       
       {/* Header */}
-      <div className="h-16 absolute top-0 left-0 w-full flex items-center justify-between px-6 z-50 pointer-events-none">
+      <div className="h-16 absolute top-6 left-0 w-full flex items-center justify-between px-8 z-50 pointer-events-none">
         <button onClick={() => navigate('/')} className="pointer-events-auto flex items-center gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md px-4 py-2 rounded-full border border-white/20 shadow-sm font-bold text-sm hover:scale-105 transition-transform text-slate-600 dark:text-slate-300">
             <Icons.ArrowLeft className="w-4 h-4" /> <span>Exit</span>
         </button>
@@ -145,7 +195,7 @@ const NotesPage = () => {
       </div>
 
       {/* Main Layout */}
-      <div className="flex-1 flex pt-20 pb-6 px-6 gap-6 overflow-hidden items-start">
+      <div className="flex-1 flex pt-24 pb-6 px-6 gap-6 overflow-hidden items-start">
         <div className="shrink-0 h-full">
             <FileExplorer 
                 viewData={viewData}
@@ -156,19 +206,20 @@ const NotesPage = () => {
                 onContextMenu={handleContextMenu} // ✨ 传递右键处理
             />
         </div>
-        <div className="flex-1 h-full flex justify-center min-w-0 transition-all duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)]">
-            <div className={`h-full transition-all duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] ${viewMode === 'split' ? 'w-full' : 'w-full max-w-3xl'}`}>
-                <NoteEditor 
-                    info={viewData.info}
-                    content={content}
-                    setContent={setContent}
-                    onSave={saveNote}
-                    onLoadNode={loadNode}
-                    onInsertLink={insertLink}
-                    onInsertQuestion={insertQuestion}
-                    viewMode={viewMode} setViewMode={setViewMode}
-                />
-            </div>
+        {/* ❌ 这里的旧代码删掉：不要 layout，不要 max-w-3xl，不要 flex justify-center */}
+        {/* ✅ 新代码：直接用一个 w-full 占满右侧空间 */}
+        <div className="h-full w-full overflow-hidden">
+            <NoteEditor 
+                // ✨ 优先使用 activeFile (文件)，如果没有则使用 viewData.info (文件夹/空)
+                info={activeFile || viewData.info}
+                content={content}
+                setContent={setContent}
+                onSave={saveNote}
+                onLoadNode={loadNode}
+                onInsertLink={insertLink}
+                onInsertQuestion={insertQuestion}
+                viewMode={viewMode} setViewMode={setViewMode}
+            />
         </div>
         <AIAssistant isOpen={aiOpen} />
       </div>
