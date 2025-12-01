@@ -1,10 +1,11 @@
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion } from "framer-motion";
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import { useTheme } from "../context/ThemeContext";
+import SmartLink from './SmartLink';
 import 'katex/dist/katex.min.css';
 
 // --- SVG 图标 (保持不变) ---
@@ -75,27 +76,28 @@ const NoteEditor = ({
     return processed;
   };
 
-  const renderers = {
+  const renderers = useMemo(() => ({
+    // a 标签渲染器：拦截 internal: 和 question: 协议，渲染为 SmartLink 
     a: ({ href, children }) => {
-      if (href.startsWith("internal:")) {
-        const id = href.replace("internal:", "");
-        return <button onClick={() => onLoadNode(id)} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-100 dark:bg-blue-500/20 text-blue-600 dark:text-blue-300 text-xs font-bold hover:bg-blue-200 transition-colors align-middle mx-1">🔗 Link: {id}</button>;
-      }
-      if (href.startsWith("question:")) {
-        const id = href.replace("question:", "");
-        return (
-          <div className="my-4 p-4 rounded-xl border border-gray-200 dark:border-white/10 bg-white/50 dark:bg-white/5 hover:border-blue-400 transition-colors cursor-pointer group shadow-sm">
-             <div className="flex items-center gap-2 mb-2">
-                <span className="px-2 py-0.5 bg-purple-100 dark:bg-purple-500/20 text-purple-600 dark:text-purple-300 text-[10px] font-bold rounded uppercase tracking-wider">Question</span>
-                <span className="text-xs font-mono opacity-50">#{id}</span>
-             </div>
-             <p className="text-sm font-bold text-gray-700 dark:text-gray-200 group-hover:text-blue-500 transition-colors">点击开始练习此题...</p>
-          </div>
-        );
-      }
-      return <a href={href} className="text-blue-500 underline" target="_blank" rel="noreferrer">{children}</a>;
-    }
-  };
+      
+      // Case A: 笔记链接 [[note:xxx]] 
+      if (href.startsWith("internal:")) { 
+        const id = href.replace("internal:", ""); 
+        // ✅ 使用 SmartLink 组件 
+        return <SmartLink type="note" id={id} originalText={children} />; 
+      } 
+      
+      // Case B: 题目链接 [[gk_xxx]] 
+      if (href.startsWith("question:")) { 
+        const id = href.replace("question:", ""); 
+        // ✅ 使用 SmartLink 组件 
+        return <SmartLink type="question" id={id} originalText={children} />; 
+      } 
+      
+      // Case C: 普通超链接 
+      return <a href={href} className="text-blue-500 underline decoration-blue-500/30 hover:decoration-blue-500" target="_blank" rel="noreferrer">{children}</a>; 
+    } 
+  }), [onLoadNode]); // 依赖项
 
   // 空状态：3D毛玻璃效果
   if (info.type === 'folder') {
@@ -234,7 +236,13 @@ const NoteEditor = ({
                             fontFamily: getFontFamily() 
                         }}
                     >
-                        <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} components={renderers}>
+                        <ReactMarkdown 
+                            remarkPlugins={[remarkMath]} 
+                            rehypePlugins={[rehypeKatex]} 
+                            components={renderers} 
+                            // ✅ 核心修复：允许 custom protocol (internal:, question:) 
+                            urlTransform={(value) => value} 
+                        >
                             {processContent(content)}
                         </ReactMarkdown>
                     </div>

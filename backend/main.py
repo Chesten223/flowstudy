@@ -56,11 +56,23 @@ async def get_notes_view(id: str, db: Session = Depends(get_db)):
     if node.type == 'folder':
         items = db.query(models.FileItem).filter(models.FileItem.parent_id == id).all()
         
-    # 构建面包屑导航
+    # ✅ 修复：构建面包屑导航 (手动处理 root 父级)
     breadcrumbs = [{"id": node.id, "name": node.name}]
-    if node.parent_id:
-        parent = crud.get_file_by_id(db, node.parent_id)
-        if parent: breadcrumbs.insert(0, {"id": parent.id, "name": parent.name})
+    
+    current = node
+    # 简单的向上查找（只查一级，或者如果父级是 root 直接补全）
+    if current.parent_id:
+        if current.parent_id == "root":
+            # 如果父级是 root，直接插入 Library，不查库
+            breadcrumbs.insert(0, {"id": "root", "name": "Library"})
+        else:
+            # 查库获取父级
+            parent = crud.get_file_by_id(db, current.parent_id)
+            if parent:
+                breadcrumbs.insert(0, {"id": parent.id, "name": parent.name})
+                # 如果爷爷是 root，再补一级
+                if parent.parent_id == "root":
+                    breadcrumbs.insert(0, {"id": "root", "name": "Library"})
             
     return {"info": node, "items": items, "breadcrumbs": breadcrumbs}
 
