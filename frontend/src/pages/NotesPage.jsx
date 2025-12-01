@@ -56,6 +56,9 @@ const NotesPage = () => {
   const [moveViewData, setMoveViewData] = useState({ info: {id:'root', name:'Library'}, items: [], breadcrumbs: [] });
   const [isMoveLoading, setIsMoveLoading] = useState(false);
   
+  // ✅ 新增：错题列表数据 (用于 Import Question 模态框) 
+  const [mistakesList, setMistakesList] = useState([]); 
+  
   // Ref Picker States 
   const [showRefModal, setShowRefModal] = useState(false); 
   const [refMode, setRefMode] = useState('note'); // 'note' | 'question' 
@@ -76,8 +79,10 @@ const NotesPage = () => {
           // 插入笔记链接：[[note:id]] 
           textToInsert = ` [[note:${item.id}]] `; 
       } else { 
-          // 插入错题卡片：[[question_id]] (假设 item.id 是错题ID) 
-          textToInsert = ` [[${item.id}]] `; 
+          // ✅ 修改：插入题目卡片 
+          // NoteEditor 的正则匹配 [[gk_...]]，所以我们需要加上 gk_ 前缀 
+          // item 这里是 mistake 对象，我们取它的 question_id 
+          textToInsert = ` [[gk_${item.question_id}]] `; 
       } 
 
       // 追加到 content 末尾 (简单处理)，或者你可以做的更高级一点插到光标处 
@@ -290,9 +295,16 @@ const NotesPage = () => {
       setShowRefModal(true); 
   }; 
 
-  const handleOpenQuestionModal = () => { 
-      // 这里未来可以扩展为打开错题选择器 
-      showToast("🚧 Question Picker coming soon"); 
+  // ✅ 修改：实现真实数据拉取 
+  const handleOpenQuestionModal = async () => { 
+      setRefMode('question'); 
+      setShowRefModal(true); 
+      
+      // ✅ 拉取错题数据 
+      try { 
+          const res = await axios.get("http://localhost:8000/api/mistakes"); 
+          setMistakesList(res.data); 
+      } catch (e) { console.error(e); } 
   }; 
 
   return (
@@ -647,79 +659,130 @@ const NotesPage = () => {
       )}
 
       {/* 4. 引用选择器 (Reference Picker Modal) */}
-      <AnimatePresence>
-        {showRefModal && (
-          <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} 
+      {showRefModal && (
+          <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
               className="fixed inset-0 z-[300] bg-black/40 backdrop-blur-sm flex items-center justify-center" 
-              onClick={() => setShowRefModal(false)} 
-          > 
+              onClick={() => setShowRefModal(false)}
+          >
               <div 
-                  className="bg-white/80 dark:bg-[#1e293b]/80 backdrop-blur-2xl p-0 rounded-2xl shadow-2xl w-[500px] max-w-[90vw] border border-white/40 dark:border-white/10 flex flex-col h-[500px] overflow-hidden" 
-                  onClick={e => e.stopPropagation()} 
-              > 
-                  {/* Header */} 
-                  <div className="p-4 border-b border-gray-200/50 dark:border-white/10 shrink-0 bg-white/50 dark:bg-white/5"> 
-                      <h3 className="text-base font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2"> 
-                          <Icons.SortAlpha className="w-5 h-5 text-purple-500"/> 
-                          <span>Select Note to Link</span> 
-                      </h3> 
-                      {/* 面包屑导航 (复用 moveViewData) */} 
-                      <div className="flex items-center gap-1 bg-white dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm overflow-x-auto no-scrollbar"> 
-                          <button onClick={() => loadMoveNode('root')} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-white/10 text-blue-500"> 
-                             <Icons.FolderArrow className="w-4 h-4" /> 
-                          </button> 
-                          {moveViewData.breadcrumbs.map((crumb) => ( 
-                              <div key={crumb.id} className="flex items-center gap-1 shrink-0"> 
-                                  <span className="text-gray-300 dark:text-gray-600">/</span> 
-                                  <button onClick={() => loadMoveNode(crumb.id)} className="px-2 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-white/10 font-medium truncate max-w-[100px] text-gray-500 dark:text-gray-400"> 
-                                      {crumb.name} 
-                                  </button> 
-                              </div> 
-                          ))} 
-                      </div> 
-                  </div> 
+                  className="bg-white/80 dark:bg-[#1e293b]/80 backdrop-blur-2xl p-0 rounded-2xl shadow-2xl w-[600px] max-w-[90vw] border border-white/40 dark:border-white/10 flex flex-col h-[600px] overflow-hidden" 
+                  onClick={e => e.stopPropagation()}
+              >
+                  {/* --- Header --- */}
+                  <div className="p-4 border-b border-gray-200/50 dark:border-white/10 shrink-0 bg-white/50 dark:bg-white/5 flex justify-between items-center">
+                      <div className="flex flex-col">
+                          <h3 className="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2">
+                              {refMode === 'note' ? <Icons.SortAlpha className="w-5 h-5 text-blue-500"/> : <Icons.FolderArrow className="w-5 h-5 text-purple-500"/>}
+                              <span>{refMode === 'note' ? "Insert Note Link" : "Import Mistake Card"}</span>
+                          </h3>
+                          <p className="text-[10px] text-gray-500 font-bold uppercase tracking-wider opacity-70">
+                              {refMode === 'note' ? "Select a file to reference" : "Choose a question to review"}
+                          </p>
+                      </div>
+                      
+                      {/* 如果是 Note 模式，显示面包屑导航 */}
+                      {refMode === 'note' && (
+                          <div className="flex items-center gap-1 bg-white dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg px-2 py-1 text-xs overflow-x-auto no-scrollbar max-w-[200px]">
+                              <button onClick={() => loadMoveNode('root')} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-white/10 text-blue-500"><Icons.FolderArrow className="w-3 h-3" /></button>
+                              {moveViewData.breadcrumbs.length > 0 && <span className="opacity-30">/</span>}
+                              <span className="truncate">{moveViewData.info.name}</span>
+                          </div>
+                      )}
+                  </div>
 
-                  {/* Body: File List */} 
-                  <div className="flex-1 overflow-y-auto custom-scrollbar p-2"> 
-                      <div className="space-y-1"> 
-                          {/* 上一级 */} 
-                          {moveViewData.info.id !== 'root' && ( 
-                              <div onClick={() => loadMoveNode(moveViewData.info.parent_id || 'root')} className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all opacity-70 hover:opacity-100"> 
-                                  <div className="w-8 h-8 rounded-lg bg-gray-200 dark:bg-white/10 flex items-center justify-center"><Icons.ArrowUp className="w-4 h-4"/></div> 
-                                  <span className="font-bold text-sm">.. Up Level</span> 
-                              </div> 
-                          )} 
-
-                          {/* 文件夹 (点击进入) */} 
-                          {moveViewData.items.filter(i => i.type === 'folder').map(folder => ( 
-                              <div key={folder.id} onClick={() => loadMoveNode(folder.id)} className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all"> 
-                                  <div className="w-8 h-8 rounded-lg bg-yellow-100 dark:bg-yellow-500/20 text-yellow-600 flex items-center justify-center"><Icons.FolderArrow className="w-4 h-4"/></div> 
-                                  <span className="font-bold text-sm flex-1 truncate">{folder.name}</span> 
-                                  <Icons.ArrowDown className="w-3 h-3 -rotate-90 opacity-30"/> 
-                              </div> 
-                          ))} 
-
-                          {/* 笔记文件 (点击选中/插入) */} 
-                          {moveViewData.items.filter(i => i.type === 'file').map(file => ( 
-                              <div key={file.id} onClick={() => handleInsertRef(file)} className="group flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-500/10 border border-transparent hover:border-blue-200 dark:hover:border-blue-500/30 transition-all"> 
-                                  <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform"> 
-                                      <Icons.SortAlpha className="w-4 h-4"/> 
-                                  </div> 
-                                  <div className="flex-1 min-w-0"> 
-                                      <div className="font-bold text-sm text-slate-700 dark:text-slate-200 truncate">{file.name}</div> 
-                                      <div className="text-[10px] text-gray-400">{file.date}</div> 
-                                  </div> 
-                                  <button className="px-3 py-1 bg-blue-500 text-white text-xs font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"> 
-                                      Insert 
-                                  </button> 
-                              </div> 
-                          ))} 
-                      </div> 
-                  </div> 
-              </div> 
-          </motion.div> 
-        )} 
-      </AnimatePresence>
+                  {/* --- Body: Content Switcher --- */}
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-2 bg-gray-50/50 dark:bg-transparent">
+                      
+                      {/* A. 笔记选择模式 (原有逻辑) */}
+                      {refMode === 'note' ? (
+                          <div className="space-y-1">
+                              {/* 上一级 */}
+                              {moveViewData.info.id !== 'root' && (
+                                  <div onClick={() => loadMoveNode(moveViewData.info.parent_id || 'root')} className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all opacity-70 hover:opacity-100">
+                                      <div className="w-8 h-8 rounded-lg bg-gray-200 dark:bg-white/10 flex items-center justify-center"><Icons.ArrowUp className="w-4 h-4"/></div>
+                                      <span className="font-bold text-sm">.. Up Level</span>
+                                  </div>
+                              )}
+                              {/* 文件夹 */}
+                              {moveViewData.items.filter(i => i.type === 'folder').map(folder => (
+                                  <div key={folder.id} onClick={() => loadMoveNode(folder.id)} className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all">
+                                      <div className="w-8 h-8 rounded-lg bg-yellow-100 dark:bg-yellow-500/20 text-yellow-600 flex items-center justify-center"><Icons.FolderArrow className="w-4 h-4"/></div>
+                                      <span className="font-bold text-sm flex-1 truncate">{folder.name}</span>
+                                      <Icons.ArrowDown className="w-3 h-3 -rotate-90 opacity-30"/>
+                                  </div>
+                              ))}
+                              {/* 文件 */}
+                              {moveViewData.items.filter(i => i.type === 'file').map(file => (
+                                  <div key={file.id} onClick={() => handleInsertRef(file)} className="group flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-500/10 border border-transparent hover:border-blue-200 dark:hover:border-blue-500/30 transition-all">
+                                      <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform">
+                                          <Icons.SortAlpha className="w-4 h-4"/>
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                          <div className="font-bold text-sm text-slate-700 dark:text-slate-200 truncate">{file.name}</div>
+                                          <div className="text-[10px] text-gray-400">{file.date}</div>
+                                      </div>
+                                      <button className="px-3 py-1 bg-blue-500 text-white text-xs font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg">
+                                          Link
+                                      </button>
+                                  </div>
+                              ))}
+                          </div>
+                      ) : (
+                          
+                      /* B. 错题选择模式 (新逻辑) */
+                      <div className="space-y-4 p-2">
+                          {/* 按科目简单分组渲染 */}
+                          {['Physics', 'Mathematics', 'English', 'Other'].map(subject => {
+                              const subItems = mistakesList.filter(m => (m.subject || 'Other') === subject);
+                              if (subItems.length === 0) return null;
+                              
+                              return (
+                                  <div key={subject}>
+                                      <div className="text-[10px] font-bold uppercase text-gray-400 mb-2 ml-2 tracking-wider sticky top-0 bg-white/80 dark:bg-[#1e293b]/90 backdrop-blur py-1 z-10">{subject}</div>
+                                      <div className="space-y-2">
+                                          {subItems.map(m => (
+                                              <div 
+                                                  key={m.id} 
+                                                  onClick={() => handleInsertRef(m)}
+                                                  className="group relative p-4 rounded-xl bg-white dark:bg-white/5 border border-gray-200 dark:border-white/5 hover:border-purple-400 dark:hover:border-purple-500/50 cursor-pointer transition-all hover:shadow-lg"
+                                              >
+                                                  <div className="flex justify-between items-start mb-1">
+                                                      <span className="text-[10px] font-mono text-purple-500 bg-purple-50 dark:bg-purple-500/10 px-1.5 py-0.5 rounded">#{m.id}</span>
+                                                      <div className="flex gap-1">
+                                                          {m.diagnosis_tags?.slice(0,2).map(tag => (
+                                                              <span key={tag} className="text-[9px] bg-gray-100 dark:bg-white/10 text-gray-500 px-1.5 rounded">{tag}</span>
+                                                          ))}
+                                                      </div>
+                                                  </div>
+                                                  <div className="text-sm font-bold text-slate-700 dark:text-slate-200 line-clamp-2 leading-relaxed">
+                                                      {m.stem_snapshot || m.wrong_step_stem || "No content preview"}
+                                                  </div>
+                                                  
+                                                  {/* Hover Action */}
+                                                  <div className="absolute right-4 top-1/2 -translate-y-1/2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                                      <button className="px-4 py-2 bg-purple-600 text-white text-xs font-bold rounded-lg shadow-xl hover:scale-105 active:scale-95 transition-transform">
+                                                          Import
+                                                      </button>
+                                                  </div>
+                                              </div>
+                                          ))}
+                                      </div>
+                                  </div>
+                              );
+                          })}
+                          
+                          {mistakesList.length === 0 && (
+                              <div className="py-20 text-center opacity-50">
+                                  <div className="text-4xl mb-2">📭</div>
+                                  <p className="font-bold">No mistakes found</p>
+                              </div>
+                          )}
+                      </div>
+                      )}
+                  </div>
+              </div>
+          </motion.div>
+      )}
 
     </div>
   );

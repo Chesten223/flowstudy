@@ -317,3 +317,61 @@ async def get_leaderboard():
         {"rank": 2, "name": "Mike", "duration": "3h 50m", "avatar": "Mike"},
         {"rank": 3, "name": "Alex", "duration": "2h 10m", "avatar": "Felix"}
     ]
+
+# ======================= 
+# 🃏 智能引用卡片接口 (Smart Links) 
+# ======================= 
+
+@app.get("/api/card/preview") 
+async def get_card_preview(type: str, id: str, db: Session = Depends(get_db)): 
+    """ 
+    统一预览接口：根据类型 (note/question) 和 ID 返回卡片摘要 
+    """ 
+    if type == 'note': 
+        # 1. 查找笔记 
+        note = crud.get_file_by_id(db, id) 
+        if not note: 
+            return {"found": False, "title": "Note Not Found", "body": "此笔记可能已被删除"} 
+        
+        # 提取摘要（前100字） 
+        summary = note.content[:150] + "..." if note.content else "No content..." 
+        return { 
+            "found": True, 
+            "type": "note", 
+            "id": note.id, 
+            "title": note.name, 
+            "body": summary, 
+            "tags": ["Note", note.type] 
+        } 
+
+    elif type == 'question': 
+        # 2. 查找题目 (这里逻辑稍微复杂，因为ID可能是 gk_ 开头或直接 ID) 
+        real_id = id.replace("gk_", "") 
+        
+        # 尝试在题目表中查找 
+        question = db.query(models.Question).filter(models.Question.id == real_id).first() 
+        
+        if not question: 
+            return {"found": False, "title": "Question Not Found", "body": "题目数据丢失"} 
+            
+        # 提取题干纯文本 (简单去除 markdown 符号用于展示) 
+        stem_preview = question.content.get('stem', 'No stem') 
+        
+        # 提取标签 
+        tags = [question.subject] 
+        # 提取 macro_tags 中的值 
+        if question.macro_tags: 
+            for k, v in question.macro_tags.items(): 
+                if isinstance(v, list): tags.extend(v) 
+                else: tags.append(str(v)) 
+        
+        return { 
+            "found": True, 
+            "type": "question", 
+            "id": question.id, 
+            "title": f"Question {question.id}", # 题目通常没有标题，用ID代替 
+            "body": stem_preview, 
+            "tags": tags[:4] # 只展示前4个标签 
+        } 
+
+    return {"found": False, "error": "Unknown type"}
