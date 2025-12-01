@@ -20,22 +20,37 @@ const Icons = {
 
 const TopBar = () => {
   const [show, setShow] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
-  const { isDark, setIsDark, bgOptions, changeBackground } = useTheme();
+  
+  // ❌ 删除这一行本地状态: const [showSettings, setShowSettings] = useState(false);
+  
+  // ✅ 获取 focusSettings 
+  const { isDark, setIsDark, bgOptions, changeBackground, showSettings, setShowSettings, focusSettings } = useTheme();
 
   // 倒计时 & 音乐逻辑
-  const [timeLeft, setTimeLeft] = useState(25 * 60);
+  const [timeLeft, setTimeLeft] = useState(focusSettings.duration * 60);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const audioRef = useRef(new Audio("https://cdn.pixabay.com/audio/2022/05/27/audio_1808fbf07a.mp3"));
+  
+  // ✅ 监听设置变化：当用户在设置里修改时长时，如果倒计时没在跑，就自动更新显示时间 
+  useEffect(() => { 
+      if (!isTimerRunning) { 
+          setTimeLeft(focusSettings.duration * 60); 
+      } 
+  }, [focusSettings.duration, isTimerRunning]); 
 
   useEffect(() => {
     let interval = null;
     if (isTimerRunning && timeLeft > 0) interval = setInterval(() => setTimeLeft(p => p - 1), 1000);
-    else if (timeLeft === 0) { setIsTimerRunning(false); alert("Time is up!"); setTimeLeft(25*60); }
+    else if (timeLeft === 0) { 
+        setIsTimerRunning(false); 
+        alert("Time is up!"); 
+        // 倒计时结束重置为设定值 
+        setTimeLeft(focusSettings.duration * 60); 
+    }
     return () => clearInterval(interval);
-  }, [isTimerRunning, timeLeft]);
+  }, [isTimerRunning, timeLeft, focusSettings.duration]);
 
   const toggleMusic = () => {
       if(isPlaying) audioRef.current.pause(); else audioRef.current.play().catch(e=>{});
@@ -44,11 +59,12 @@ const TopBar = () => {
 
   return (
     <>
-    <div className="fixed top-0 left-0 w-full h-[21px] z-[90] flex justify-center group pointer-events-none">
+    {/* 触发区域：加宽加高，更容易触发 */}
+    <div className="fixed top-0 left-0 w-full h-[30px] z-[90] flex justify-center group pointer-events-none">
       <div 
-        className="w-[60%] h-full pointer-events-auto flex justify-center"
+        className="w-[80%] h-full pointer-events-auto flex justify-center"
         onMouseEnter={() => setShow(true)}
-        onMouseLeave={() => { setShow(false); setShowSettings(false); }}
+        onMouseLeave={() => { setShow(false); }}
       >
         <AnimatePresence>
           {show && !showSettings && (
@@ -56,47 +72,55 @@ const TopBar = () => {
               initial={{ y: -100, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -100, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 200, damping: 22 }}
-              className="absolute top-0 w-full md:w-[800px] h-20 
-                         dark:bg-black/80 bg-white/80 backdrop-blur-2xl 
+              transition={{ type: "spring", stiffness: 180, damping: 25 }}
+              // ✅ 样式升级：h-28 (更高), w-[90%] max-w-6xl (更宽), rounded-b-[3rem] (圆角更大) 
+              className="absolute top-0 w-[95%] md:w-[90%] max-w-6xl h-28 
+                         dark:bg-black/80 bg-white/90 backdrop-blur-2xl 
                          border-b border-x dark:border-white/10 border-white/40 
-                         dark:text-white text-gray-800
-                         rounded-b-3xl flex items-center justify-between px-10 shadow-2xl z-[91]"
+                         dark:text-white text-gray-800 
+                         rounded-b-[3rem] flex items-center justify-between px-12 shadow-2xl z-[91]"
             >
-              {/* 番茄钟 */}
-              <div className="flex items-center gap-3">
+              {/* 1. 番茄钟 Section - 尺寸加大，增加标签 */}
+              <div className="flex items-center gap-5">
                 <button 
                     onClick={() => setIsTimerRunning(!isTimerRunning)}
-                    className={`w-8 h-8 rounded-full flex items-center justify-center transition shadow-lg
-                    ${isTimerRunning ? 'bg-pink-500 text-white shadow-pink-500/40' : 'dark:bg-white/10 bg-white/50 text-pink-500'}`}
+                    className={`w-14 h-14 rounded-full flex items-center justify-center transition-all duration-300 shadow-xl hover:scale-110 active:scale-95 
+                    ${isTimerRunning ? 'bg-pink-500 text-white shadow-pink-500/40' : 'dark:bg-white/10 bg-gray-100 text-pink-500 hover:bg-pink-50 dark:hover:bg-white/20'}`}
                 >
-                   {isTimerRunning ? <Icons.Pause /> : <Icons.Stopwatch />}
+                   {/* 图标放大 */}
+                   <span className="transform scale-125">{isTimerRunning ? <Icons.Pause /> : <Icons.Stopwatch />}</span>
                 </button>
-                <div className="flex flex-col cursor-pointer select-none" onClick={()=>{setIsTimerRunning(false); setTimeLeft(25*60);}}>
-                    <div className="font-mono text-lg font-black tracking-wider dark:text-white text-gray-800 drop-shadow-sm">
+                <div className="flex flex-col cursor-pointer select-none group/timer" onClick={()=>{setIsTimerRunning(false); setTimeLeft(25*60);}}>
+                    <span className="text-[10px] font-bold uppercase tracking-widest opacity-40 mb-0.5 group-hover/timer:text-pink-500 transition-colors">Focus Timer</span>
+                    <div className="font-mono text-4xl font-black tracking-wider dark:text-white text-gray-800 drop-shadow-sm tabular-nums leading-none">
                         {`${Math.floor(timeLeft / 60).toString().padStart(2, '0')}:${(timeLeft % 60).toString().padStart(2, '0')}`}
                     </div>
                 </div>
               </div>
 
-              {/* 音乐 */}
-              <div className="flex items-center gap-4 text-lg">
-                 <span className="cursor-pointer hover:scale-110 transition opacity-70 hover:opacity-100"><Icons.Backward /></span>
-                 <button onClick={toggleMusic} className="w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center shadow-lg hover:scale-105 transition shadow-blue-500/30">
-                    {isPlaying ? <Icons.Pause /> : <Icons.Play className="ml-0.5 w-3 h-3" />}
-                 </button>
-                 <span className="cursor-pointer hover:scale-110 transition opacity-70 hover:opacity-100"><Icons.Forward /></span>
+              {/* 2. 音乐 Section - 胶囊式布局，增加层次感 */}
+              <div className="flex flex-col items-center gap-1.5">
+                 <span className="text-[10px] font-bold uppercase tracking-widest opacity-40 flex items-center gap-2">
+                    <span className={`w-1.5 h-1.5 rounded-full ${isPlaying ? 'bg-green-500 animate-pulse' : 'bg-gray-400'}`}></span> Lo-Fi Radio
+                 </span>
+                 <div className="flex items-center gap-6 px-6 py-2 rounded-2xl dark:bg-white/5 bg-gray-100/80 border border-transparent dark:border-white/5 shadow-inner">
+                    <span className="cursor-pointer hover:scale-125 hover:text-blue-500 transition opacity-60 hover:opacity-100"><Icons.Backward /></span>
+                    <button onClick={toggleMusic} className="w-10 h-10 rounded-full bg-gradient-to-tr from-blue-500 to-indigo-600 text-white flex items-center justify-center shadow-lg hover:scale-110 hover:shadow-blue-500/40 transition-all active:scale-95">
+                        {isPlaying ? <Icons.Pause /> : <Icons.Play className="ml-0.5 w-4 h-4" />}
+                    </button>
+                    <span className="cursor-pointer hover:scale-125 hover:text-blue-500 transition opacity-60 hover:opacity-100"><Icons.Forward /></span>
+                 </div>
               </div>
 
-              {/* 设置入口 */}
-              <div className="flex items-center gap-3 relative">
-                  <button onClick={() => {audioRef.current.muted = !isMuted; setIsMuted(!isMuted)}} className="opacity-70 hover:opacity-100 transition">
+              {/* 3. 设置入口 - 整合为工具栏 */}
+              <div className="flex items-center bg-gray-100/80 dark:bg-white/5 rounded-full px-5 py-3 gap-4 border border-transparent dark:border-white/5 shadow-sm">
+                  <button onClick={() => {audioRef.current.muted = !isMuted; setIsMuted(!isMuted)}} className="opacity-60 hover:opacity-100 transition hover:text-blue-500 hover:scale-110">
                       {isMuted ? <Icons.VolumeXmark /> : <Icons.VolumeHigh />}
                   </button>
-                  <div className="w-px h-4 bg-current opacity-20 mx-1"></div>
+                  <div className="w-px h-5 bg-current opacity-10"></div>
                   <button 
                     onClick={() => setShowSettings(true)} 
-                    className="p-1.5 rounded-full hover:bg-black/5 dark:hover:bg-white/10 transition"
+                    className="opacity-60 hover:opacity-100 transition hover:rotate-90 duration-500 hover:text-blue-500 hover:scale-110"
                   >
                     <Icons.Gear />
                   </button>
@@ -111,59 +135,8 @@ const TopBar = () => {
       </div>
     </div>
 
-    {/* --- 全屏设置弹窗 (保持不变) --- */}
-    <AnimatePresence>
-      {showSettings && (
-        <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
-            <motion.div 
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setShowSettings(false)}
-                className="absolute inset-0 bg-black/40 backdrop-blur-md"
-            />
-            <motion.div 
-                initial={{ scale: 0.9, opacity: 0, y: 20 }}
-                animate={{ scale: 1, opacity: 1, y: 0 }}
-                exit={{ scale: 0.9, opacity: 0, y: 20 }}
-                className="relative w-full max-w-2xl dark:bg-gray-900/80 bg-white/80 backdrop-blur-2xl border dark:border-white/10 border-white/50 rounded-3xl shadow-2xl overflow-hidden"
-            >
-                <div className="p-6 border-b dark:border-white/10 border-gray-200 flex justify-between items-center">
-                    <h2 className="text-2xl font-bold flex items-center gap-3 dark:text-white text-gray-800">
-                        <Icons.Palette className="text-blue-500" /> 个性化设置
-                    </h2>
-                    <button onClick={() => setShowSettings(false)} className="w-8 h-8 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center hover:bg-red-500 hover:text-white transition"><Icons.Xmark /></button>
-                </div>
-                <div className="p-8 grid grid-cols-1 md:grid-cols-2 gap-8">
-                    <div>
-                        <h3 className="text-sm font-bold uppercase tracking-wider opacity-50 mb-4 dark:text-white text-gray-800">UI 主题</h3>
-                        <div className="space-y-3">
-                            <button onClick={() => setIsDark(false)} className={`w-full p-4 rounded-xl border flex items-center gap-4 transition-all ${!isDark ? 'bg-blue-50 border-blue-500 text-blue-700 ring-2 ring-blue-500/20' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 dark:text-gray-300'}`}>
-                                <div className="w-10 h-10 rounded-full bg-orange-100 text-orange-500 flex items-center justify-center"><Icons.Sun /></div>
-                                <div className="text-left"><div className="font-bold">浅色模式 (Light)</div><div className="text-xs opacity-70">清爽明亮，适合白天</div></div>
-                            </button>
-                            <button onClick={() => setIsDark(true)} className={`w-full p-4 rounded-xl border flex items-center gap-4 transition-all ${isDark ? 'bg-gray-800 border-purple-500 text-white ring-2 ring-purple-500/20' : 'border-gray-200 dark:border-white/10 hover:bg-gray-50 dark:hover:bg-white/5 text-gray-600'}`}>
-                                <div className="w-10 h-10 rounded-full bg-purple-900/50 text-purple-400 flex items-center justify-center"><Icons.Moon /></div>
-                                <div className="text-left"><div className="font-bold">深色模式 (Dark)</div><div className="text-xs opacity-70">深邃护眼，适合夜晚</div></div>
-                            </button>
-                        </div>
-                    </div>
-                    <div>
-                        <h3 className="text-sm font-bold uppercase tracking-wider opacity-50 mb-4 dark:text-white text-gray-800">沉浸式壁纸</h3>
-                        <div className="grid grid-cols-2 gap-3">
-                            {bgOptions.map((opt, idx) => (
-                                <button key={idx} onClick={() => changeBackground(opt)} className="aspect-video rounded-lg border-2 border-transparent hover:border-blue-500 transition relative overflow-hidden shadow-sm hover:shadow-xl group" style={{ background: opt.value.includes('url') ? opt.value : opt.value, backgroundSize: 'cover' }}>
-                                    <div className="absolute inset-0 bg-black/20 group-hover:bg-transparent transition"/>
-                                    <span className="absolute bottom-1 left-2 text-[10px] text-white font-bold shadow-black drop-shadow-md opacity-80">{opt.name}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+    {/* ❌ 旧的 AnimatePresence 弹窗已删除
+     现在弹窗由 App.jsx 里的 SettingsModal 负责渲染，这里不需要写了 */}
     </>
   );
 };

@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import ReactMarkdown from 'react-markdown';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import { useTheme } from "../context/ThemeContext";
 import 'katex/dist/katex.min.css';
 
 // --- SVG 图标 (保持不变) ---
@@ -21,18 +22,31 @@ const Icons = {
   Image: () => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M2.25 15.75l5.159-5.159a2.25 2.25 0 013.182 0l5.159 5.159m-1.5-1.5l1.409-1.409a2.25 2.25 0 013.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 001.5-1.5V6a1.5 1.5 0 00-1.5-1.5H3.75A1.5 1.5 0 002.25 6v12a1.5 1.5 0 001.5 1.5zm10.5-11.25h.008v.008h-.008V8.25zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z" /></svg>,
 };
 
+// ✅ 修改：确认接收父组件回调参数
 const NoteEditor = ({ 
   info, 
   content, 
   setContent, 
   onSave, 
   onLoadNode, 
-  onInsertLink, 
-  onInsertQuestion,
+  onInsertLink,     // ✅ 直接调用，不在组件内实现
+  onInsertQuestion, // ✅ 直接调用，不在组件内实现
   viewMode, 
-  setViewMode
-}) => {
+  setViewMode, 
+  aiOpen 
+ }) => {
+  // ✅ 获取编辑器配置
+  const { editorSettings } = useTheme();
   const [title, setTitle] = useState(info?.name || "");
+
+  // 映射字体
+  const getFontFamily = () => {
+      switch(editorSettings.fontFamily) {
+          case 'Mono': return 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+          case 'Serif': return 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif';
+          default: return 'ui-sans-serif, system-ui, sans-serif';
+      }
+  };
 
   useEffect(() => {
     setTitle(info?.name || "");
@@ -101,12 +115,26 @@ const NoteEditor = ({
   }
 
   return (
-    <div className="w-full h-full flex flex-col overflow-hidden relative 
+    <motion.div 
+        initial={false} 
+        animate={{ 
+            // ✅ 核心修改：动态百分比逻辑 
+            // 1. split (双栏): 100% 占满父容器 
+            // 2. edit/read (单栏): 
+            //    - AI 开启时: 父容器被挤窄了，所以我们用 '95%' 几乎占满它，视觉上就没怎么变瘦。 
+            //    - AI 关闭时: 父容器很宽，我们用 '70%' 留出舒适的边距。 
+            width: viewMode === 'split' 
+                ? '100%' 
+                : (aiOpen ? '95%' : '70%') 
+        }} 
+        transition={{ type: "spring", stiffness: 120, damping: 20 }} 
+        className="h-full flex flex-col overflow-hidden relative 
                    bg-white/60 dark:bg-[#1e293b]/60 backdrop-blur-2xl 
                    border border-white/40 dark:border-white/10 
-                   rounded-3xl shadow-xl transition-colors duration-300">
+                   rounded-3xl shadow-xl transition-colors duration-300"
+    >
       
-      {/* 1. 工具栏 (保持不变，省略部分代码...) */}
+      {/* 1. 工具栏 (保持不变) */}
       <div className="h-14 px-4 flex items-center justify-between border-b border-gray-200/50 dark:border-white/10 bg-white/30 dark:bg-white/5 shrink-0 z-20">
         <div className="flex p-1 bg-gray-100 dark:bg-white/5 rounded-lg gap-1">
             <button onClick={() => setViewMode('read')} className={`p-1.5 rounded-md transition-all ${viewMode === 'read' ? 'bg-white dark:bg-slate-600 shadow text-blue-500' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'}`} title="Read"><Icons.Eye className="w-4 h-4"/></button>
@@ -114,90 +142,108 @@ const NoteEditor = ({
             <button onClick={() => setViewMode('edit')} className={`p-1.5 rounded-md transition-all ${viewMode === 'edit' ? 'bg-white dark:bg-slate-600 shadow text-blue-500' : 'text-gray-400 hover:text-gray-600 dark:hover:text-gray-300'}`} title="Edit"><Icons.Pen className="w-4 h-4"/></button>
         </div>
         
-        {/* ...中间按钮省略... */}
-        <div className="flex-1"></div>
+        {/* 中间工具栏保持不变 */}
+        <div className={`flex items-center gap-1 mx-4 overflow-x-auto no-scrollbar transition-opacity duration-200 ${viewMode === 'read' ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+            <button onClick={() => insertText('**', '**')} className="p-1.5 rounded hover:bg-white/50 dark:hover:bg-white/10 text-gray-500 min-w-[2rem]"><Icons.Bold /></button>
+            <button onClick={() => insertText('*', '*')} className="p-1.5 rounded hover:bg-white/50 dark:hover:bg-white/10 text-gray-500 min-w-[2rem]"><Icons.Italic /></button>
+            <button onClick={() => insertText('# ')} className="p-1.5 rounded hover:bg-white/50 dark:hover:bg-white/10 text-gray-500 min-w-[2rem]"><Icons.H1 /></button>
+            <button onClick={() => insertText('$$', '$$')} className="p-1.5 rounded hover:bg-white/50 dark:hover:bg-white/10 text-gray-500 min-w-[2rem]"><Icons.Math /></button>
+            <button onClick={() => insertText('![', '](url)')} className="p-1.5 rounded hover:bg-white/50 dark:hover:bg-white/10 text-gray-500"><Icons.Image className="w-4 h-4" /></button>
+            <div className="w-px h-4 bg-gray-300 dark:bg-white/10 mx-2"></div>
+            
+            {/* ✅ 修改：不再弹 prompt，直接调用父组件传入的回调，打开选择器 */}
+            <button onClick={onInsertLink} className="px-2 py-1 bg-blue-500/10 text-blue-600 hover:bg-blue-500 hover:text-white rounded text-xs font-bold transition-all flex items-center gap-1"><Icons.Link className="w-3 h-3" /> Note</button>
+            <button onClick={onInsertQuestion} className="px-2 py-1 bg-purple-500/10 text-purple-600 hover:bg-purple-500 hover:text-white rounded text-xs font-bold transition-all flex items-center gap-1"><span className="font-serif font-black">Q</span> Import</button>
+        </div>
 
         <button onClick={handleSave} className="px-4 py-1.5 bg-blue-600 text-white rounded-lg font-bold text-xs hover:bg-blue-700 transition-all shadow-lg shadow-blue-500/20 active:scale-95 flex items-center gap-2">
             <Icons.Save className="w-3 h-3" /> Save
         </button>
       </div>
 
-      {/* 2. 标题区域 (始终居中) */}
+      {/* 2. 标题区域 */}
       <div className="px-8 pt-8 pb-2 shrink-0 z-10 w-full overflow-hidden">
-         {/* 这个 div 负责把标题限制在和正文一样的宽度并居中 */}
-         <div className="w-full max-w-3xl mx-auto">
+         {/* 因为外框已经变窄了，这里直接 w-full 即可，不需要 max-w-3xl 再次限制 */}
+         <div className="w-full">
              <input 
                 type="text" 
                 value={title} 
-                onChange={(e) => setTitle(e.target.value)} 
-                className="w-full bg-transparent font-black text-4xl outline-none text-slate-800 dark:text-slate-100 border-none p-0 placeholder-gray-300 dark:placeholder-gray-700 truncate" 
-                placeholder="Untitled Note" 
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full bg-transparent font-black text-4xl outline-none text-slate-800 dark:text-slate-100 border-none p-0 placeholder-gray-300 dark:placeholder-gray-700 truncate"
+                placeholder="Untitled Note"
              />
              <div className="h-px w-full bg-gray-200 dark:bg-white/5 mt-4"></div>
          </div>
       </div>
 
-      {/* 编辑/预览 分栏区域 */}
-      <div className="flex-1 flex relative overflow-hidden justify-center">
+      {/* 3. 编辑/预览 分栏区域 */}
+      <div className="flex-1 flex relative overflow-hidden">
         
         {/* --- 左侧：编辑区 --- */}
         <motion.div 
             initial={false} 
             animate={{ 
-                // 核心修改：单栏模式(Edit)下也只占 50%，配合父级 justify-center 实现居中 
-                // 只有在 Read 模式下才收缩为 0% 
-                width: viewMode === 'read' ? '0%' : '50%', 
+                // ✅ 核心修改 2：内部宽度逻辑配合外框
+                // split: 占 50%
+                // edit: 占 100% (撑满那个变窄了的外框)
+                // read: 占 0% (隐藏)
+                width: viewMode === 'read' ? '0%' : (viewMode === 'split' ? '50%' : '100%'), 
                 opacity: viewMode === 'read' ? 0 : 1 
-            }} 
-            // 使用 border-box 并且 overflow-hidden 确保内容被裁剪而不是挤压 
-            className="h-full flex flex-col border-r border-gray-200/50 dark:border-white/5 bg-white/60 dark:bg-[#1e293b]/60 overflow-hidden" 
-            transition={{ type: "spring", stiffness: 150, damping: 25 }} 
-        > 
-            {/* 滚动层：撑满高度 */}
-            <div className="w-full h-full overflow-y-auto custom-scrollbar flex flex-col"> 
-                
-                {/* 居中层：确保内容在 50% 的条带中也是居中的(如果屏幕很宽) */}
-                <div className="flex flex-col items-center flex-1 min-h-full px-4 py-4">
-                    
-                    {/* 内容层：设置 min-w 比如 400px，防止宽度从 50% 变到 0% 消失时文字变成竖排鬼畜 */}
-                    <div className="w-full max-w-3xl min-w-[400px] flex-1 flex flex-col"> 
+            }}
+            transition={{ type: "spring", stiffness: 120, damping: 20 }} 
+            className="h-full flex flex-col border-r border-gray-200/50 dark:border-white/5 bg-white/60 dark:bg-[#1e293b]/60 overflow-hidden"
+        >
+            <div className="w-full h-full overflow-y-auto custom-scrollbar flex flex-col">
+                <div className="flex flex-col items-center min-h-full px-4 py-4 flex-1">
+                    {/* ✅ 防挤压：设置 min-w，即使外框在缩小，文字也不会竖排 */}
+                    <div className="w-full min-w-[300px] flex-1 flex flex-col">
                         <textarea 
                             id="note-textarea" 
                             value={content} 
                             onChange={(e) => setContent(e.target.value)} 
-                            className="w-full flex-1 bg-transparent outline-none resize-none font-mono text-sm leading-loose placeholder-gray-400/50 text-gray-800 dark:text-gray-200 border-none focus:ring-0 p-0 block" 
+                            className="w-full flex-1 bg-transparent outline-none resize-none leading-loose placeholder-gray-400/50 text-gray-800 dark:text-gray-200 border-none focus:ring-0 p-0 block" 
                             placeholder="# Start writing..." 
-                        /> 
-                    </div> 
-                </div> 
-            </div> 
+                            style={{ 
+                                fontSize: `${editorSettings.fontSize}px`, 
+                                fontFamily: getFontFamily(),
+                                lineHeight: '1.6' 
+                            }}
+                        />
+                    </div>
+                </div>
+            </div>
         </motion.div> 
 
-        {/* --- 右侧：预览区 --- */} 
+        {/* --- 右侧：预览区 --- */}
         <motion.div 
             initial={false} 
             animate={{ 
-                // 核心修改：单栏模式(Read)下占 50%，Edit 模式下收缩为 0% 
-                width: viewMode === 'edit' ? '0%' : '50%', 
+                // split: 50%, edit: 0%, read: 100%
+                width: viewMode === 'edit' ? '0%' : (viewMode === 'split' ? '50%' : '100%'), 
                 opacity: viewMode === 'edit' ? 0 : 1 
-            }} 
-            className="h-full flex flex-col bg-gray-50/30 dark:bg-[#0c0c0c]/20 overflow-hidden" 
-            transition={{ type: "spring", stiffness: 150, damping: 25 }} 
-        > 
-            <div className="w-full h-full overflow-y-auto scroll-smooth custom-scrollbar flex flex-col"> 
-                <div className="flex flex-col items-center flex-1 min-h-full px-4 py-4"> 
-                    {/* 同样保留 min-w 防止动画时内容错乱 */}
-                    <div className="w-full max-w-3xl min-w-[400px] flex-1 prose prose-slate dark:prose-invert"> 
-                        <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} components={renderers}> 
-                            {processContent(content)} 
-                        </ReactMarkdown> 
-                    </div> 
-                </div> 
-            </div> 
+            }}
+            transition={{ type: "spring", stiffness: 120, damping: 20 }}
+            className="h-full flex flex-col bg-gray-50/30 dark:bg-[#0c0c0c]/20 overflow-hidden"
+        >
+            <div className="w-full h-full overflow-y-auto scroll-smooth custom-scrollbar flex flex-col">
+                <div className="flex flex-col items-center flex-1 min-h-full px-4 py-4">
+                    <div 
+                        className="w-full min-w-[300px] flex-1 prose prose-slate dark:prose-invert" 
+                        style={{ 
+                            fontSize: `${editorSettings.fontSize}px`, 
+                            fontFamily: getFontFamily() 
+                        }}
+                    >
+                        <ReactMarkdown remarkPlugins={[remarkMath]} rehypePlugins={[rehypeKatex]} components={renderers}>
+                            {processContent(content)}
+                        </ReactMarkdown>
+                    </div>
+                </div>
+            </div>
         </motion.div> 
 
       </div>
-    </div>
+    </motion.div>
   );
 };
 

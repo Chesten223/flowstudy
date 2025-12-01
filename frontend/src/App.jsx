@@ -1,9 +1,12 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "./pages/Dashboard";
 import QuizPage from "./pages/QuizPage";
-import MistakesPage from "./pages/MistakesPage";
+
 import NotesPage from "./pages/NotesPage";
+import MistakeVaultPage from "./pages/MistakeVaultPage";
+import AnkiPage from "./pages/AnkiPage";
 import TopBar from "./components/TopBar";
+import SettingsModal from "./components/SettingsModal";
 import { ThemeProvider, useTheme } from "./context/ThemeContext";
 
 const AppContent = () => {
@@ -27,15 +30,28 @@ const AppContent = () => {
           ${isDark ? 'bg-black/50' : 'bg-white/30 mix-blend-overlay'}`} 
       />
 
-      {/* 内容层 z-10 保证在蒙版之上 */}
+      {/* ✅ 新增：在这里挂载 SettingsModal，它会悬浮在所有内容之上 */}
+      <SettingsModal />
+
+      {/* 内容层 */}
       <div className="relative z-10">
         <BrowserRouter>
             <TopBar />
             <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/quiz" element={<QuizPage />} />
-            <Route path="/mistakes" element={<MistakesPage />} />
-            <Route path="/notes" element={<NotesPage />} />
+                <Route path="/" element={<Dashboard />} />
+                <Route path="/quiz" element={<QuizPage />} />
+                
+                {/* ✅ 修改：/mistakes 直接指向重型错题本 */}
+                <Route path="/mistakes" element={<MistakeVaultPage />} />
+                
+                {/* 删除旧的 MistakeVaultPage 路由，或者保留重定向 */}
+                {/* <Route path="/mistakes/vault" element={<MistakeVaultPage />} /> */}
+                
+                {/* 笔记入口 */}
+                <Route path="/notes" element={<NotesPage />} />
+                
+                {/* ✅ 新增：ANKI 记忆卡入口 */}
+                <Route path="/anki" element={<AnkiPage />} />
             </Routes>
         </BrowserRouter>
       </div>

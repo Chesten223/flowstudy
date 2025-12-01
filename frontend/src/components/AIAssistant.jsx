@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const Icons = {
@@ -8,13 +7,20 @@ const Icons = {
 
 const AIAssistant = ({ isOpen }) => {
   return (
-    // 动画容器：根据 isOpen 改变宽度和透明度
+    // ✅ 核心修改：使用 CSS transition 替代 framer-motion 
+    // w-80 (显示) vs w-0 (隐藏) 
+    // opacity-100 vs opacity-0 
+    // translate-x-0 (原位) vs translate-x-full (向右滑出) 
     <div 
       className={`
-        h-full flex flex-col shrink-0 transition-all duration-500 ease-[cubic-bezier(0.25,0.1,0.25,1)] overflow-hidden
-        ${isOpen ? 'w-80 opacity-100 ml-6' : 'w-0 opacity-0 ml-0'}
-      `}
-    >
+        h-full flex flex-col shrink-0 overflow-hidden 
+        /* ✅ 关键：使用与 QuizPage 左侧完全一致的过渡曲线 */ 
+        transition-all duration-500 ease-[cubic-bezier(0.25,0.8,0.25,1)] 
+        /* ✅ 关键：同时控制 width, opacity, margin-left */ 
+        ${isOpen ? 'w-80 opacity-100 ml-6 translate-x-0' : 'w-0 opacity-0 ml-0 translate-x-10'} 
+      `} 
+    > 
+      {/* 固定宽度的内部容器，防止内容换行 */}
       <div className="w-80 h-full flex flex-col 
                       bg-white/60 dark:bg-[#1e293b]/60 backdrop-blur-2xl 
                       border border-white/40 dark:border-white/10 
@@ -40,7 +46,7 @@ const AIAssistant = ({ isOpen }) => {
             <div className="flex gap-3">
               <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-purple-500 to-pink-500 flex-shrink-0 mt-1"></div>
               <div className="bg-white dark:bg-white/10 p-3 rounded-2xl rounded-tl-none text-sm dark:text-gray-200 text-gray-700 leading-relaxed shadow-sm border border-gray-100 dark:border-white/5">
-                  你好！我是你的 AI 学习助手。如果你在写笔记时卡住了，或者需要解释某个公式，随时问我。
+                  你好！我是你的 AI 学习助手。
               </div>
             </div>
         </div>
@@ -51,7 +57,7 @@ const AIAssistant = ({ isOpen }) => {
                 <input 
                   type="text" 
                   placeholder="Ask anything..." 
-                  className="w-full bg-white dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-xl py-3 pl-4 pr-10 focus:outline-none focus:ring-2 focus:ring-purple-500/50 dark:text-white text-gray-900 transition shadow-sm text-sm"
+                  className="w-full bg-white dark:bg-black/40 border border-gray-200 dark:border-white/10 rounded-xl py-3 pl-4 pr-10 focus:outline-none focus:ring-2 focus:ring-purple-500/50 dark:text-white text-gray-900 transition shadow-sm text-sm" 
                 />
                 <button className="absolute right-2 top-2 p-1.5 bg-purple-600 text-white rounded-lg hover:bg-purple-500 transition shadow-lg shadow-purple-600/30">
                     <Icons.Send className="w-3 h-3" />

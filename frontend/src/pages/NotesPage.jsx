@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
-import { motion } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import FileExplorer from "../components/FileExplorer";
@@ -17,6 +17,10 @@ const Icons = {
   Check: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M19.916 4.626a.75.75 0 01.208 1.04l-9 13.5a.75.75 0 01-1.154.114l-6-6a.75.75 0 011.06-1.06l5.353 5.353 8.493-12.74a.75.75 0 011.04-.207z" clipRule="evenodd" /></svg>,
   ArrowUp: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M11.47 2.47a.75.75 0 011.06 0l7.5 7.5a.75.75 0 11-1.06 1.06l-6.22-6.22V21a.75.75 0 01-1.5 0V4.81l-6.22 6.22a.75.75 0 11-1.06-1.06l7.5-7.5z" clipRule="evenodd" /></svg>,
   ArrowDown: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M12 2.25a.75.75 0 01.75.75v16.19l6.22-6.22a.75.75 0 111.06 1.06l-7.5 7.5a.75.75 0 01-1.06 0l-7.5-7.5a.75.75 0 111.06-1.06l6.22 6.22V3a.75.75 0 01.75-.75z" clipRule="evenodd" /></svg>,
+  // New Icons for File Operations
+  Move: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M16.5 4.478v.227a48.816 48.816 0 013.878.512.75.75 0 11-.256 1.478l-.209-.035-1.005 13.07a3 3 0 01-2.991 2.77H8.084a3 3 0 01-2.991-2.77L4.087 6.66l-.209.035a.75.75 0 01-.256-1.478A48.567 48.567 0 017.5 4.705v-.227c0-1.564 1.213-2.9 2.816-2.951a52.662 52.662 0 013.369 0c1.603.051 2.815 1.387 2.815 2.951zm-6.136-1.452a51.196 51.196 0 013.273 0C14.39 3.05 15 3.684 15 4.478v.113a49.488 49.488 0 00-6 0v-.113c0-.794.609-1.428 1.364-1.452zm-.355 5.945a.75.75 0 10-1.5.058l.347 9a.75.75 0 101.499-.058l-.346-9zm5.48.058a.75.75 0 10-1.498-.058l-.347 9a.75.75 0 001.5.058l.345-9z" clipRule="evenodd" /></svg>,
+  Trash: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path fillRule="evenodd" d="M16.5 4.478v.227a48.816 48.816 0 013.878.512.75.75 0 11-.256 1.478l-.209-.035-1.005 13.07a3 3 0 01-2.991 2.77H8.084a3 3 0 01-2.991-2.77L4.087 6.66l-.209.035a.75.75 0 01-.256-1.478A48.567 48.567 0 017.5 4.705v-.227c0-1.564 1.213-2.9 2.816-2.951a52.662 52.662 0 013.369 0c1.603.051 2.815 1.387 2.815 2.951zm-6.136-1.452a51.196 51.196 0 013.273 0C14.39 3.05 15 3.684 15 4.478v.113a49.488 49.488 0 00-6 0v-.113c0-.794.609-1.428 1.364-1.452zm-.355 5.945a.75.75 0 10-1.5.058l.347 9a.75.75 0 101.499-.058l-.346-9zm5.48.058a.75.75 0 10-1.498-.058l-.347 9a.75.75 0 001.5.058l.345-9z" clipRule="evenodd" /></svg>,
+  FolderArrow: ({className}) => <svg viewBox="0 0 24 24" fill="currentColor" className={className}><path d="M19.5 21a3 3 0 003-3v-4.5a3 3 0 00-3-3h-15a3 3 0 00-3 3V18a3 3 0 003 3h15zM1.5 10.146V6a3 3 0 013-3h5.379a2.25 2.25 0 011.59.659l2.122 2.121c.14.141.331.22.53.22H19.5a3 3 0 013 3v1.146A4.483 4.483 0 0019.5 9h-15a4.483 4.483 0 00-3 1.146z" /></svg>,
 };
 
 const NotesPage = () => {
@@ -40,6 +44,66 @@ const NotesPage = () => {
   const [newItemName, setNewItemName] = useState("");
   const [newItemType, setNewItemType] = useState("file");
 
+  // Modal States for File Operations
+  const [showRenameModal, setShowRenameModal] = useState(false);
+  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showMoveModal, setShowMoveModal] = useState(false);
+  
+  // ✅ 新增：移动文件时选中的目标文件夹ID
+  const [selectedMoveTarget, setSelectedMoveTarget] = useState(null);
+  
+  // ✅ 新增：移动模态框专用的视图数据 (用于在模态框里浏览文件夹)
+  const [moveViewData, setMoveViewData] = useState({ info: {id:'root', name:'Library'}, items: [], breadcrumbs: [] });
+  const [isMoveLoading, setIsMoveLoading] = useState(false);
+  
+  // Ref Picker States 
+  const [showRefModal, setShowRefModal] = useState(false); 
+  const [refMode, setRefMode] = useState('note'); // 'note' | 'question' 
+  
+  const [toastMsg, setToastMsg] = useState(null); // Toast 消息状态
+
+  // Helper: Toast 触发器
+  const showToast = (msg) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 2000);
+  };
+
+  // 插入引用 (Link Insertion) 
+  const handleInsertRef = (item) => { 
+      let textToInsert = ""; 
+      
+      if (refMode === 'note') { 
+          // 插入笔记链接：[[note:id]] 
+          textToInsert = ` [[note:${item.id}]] `; 
+      } else { 
+          // 插入错题卡片：[[question_id]] (假设 item.id 是错题ID) 
+          textToInsert = ` [[${item.id}]] `; 
+      } 
+
+      // 追加到 content 末尾 (简单处理)，或者你可以做的更高级一点插到光标处 
+      // 由于 content 是受控组件，直接拼接到最后是最稳妥的简单方案 
+      setContent(prev => prev + textToInsert); 
+      
+      setShowRefModal(false); 
+      showToast("✅ Link Inserted"); 
+  };
+
+  // Helper: 模态框内的文件夹加载
+  const loadMoveNode = async (id) => {
+      setIsMoveLoading(true);
+      try {
+          const res = await axios.get(`http://localhost:8000/api/notes/view?id=${id}`);
+          setMoveViewData(res.data);
+      } catch (e) { console.error(e); }
+      setIsMoveLoading(false);
+  };
+
+  // ✅ 新增：修改打开模态框的逻辑 (初始化加载根目录)
+  const openMoveModal = () => {
+      setShowMoveModal(true);
+      loadMoveNode('root'); // 打开时默认从根目录开始
+  };
+
   useEffect(() => { loadNode("root"); }, []);
 
   const loadNode = async (id) => {
@@ -52,13 +116,13 @@ const NotesPage = () => {
       if (targetData.info.type === 'folder') {
         // A. 如果点击的是文件夹
         setViewData(targetData);
-        setActiveFile(null); // 清空当前编辑文件，显示空状态或文件夹信息
+        // ❌ 以前这里会清空 activeFile，导致文件关闭。现在注释掉或删掉这一行。
+        // setActiveFile(null); 
       } else {
         // B. 如果点击的是文件
-        setActiveFile(targetData.info); // ✨ 关键：把文件信息存到这里
+        setActiveFile(targetData.info);
         setContent(targetData.info.content || "");
         
-        // 只有当侧边栏显示的不是该文件的父级时，才去更新侧边栏
         if (viewData.info.id !== targetData.info.parent_id) {
            const parentRes = await axios.get(`http://localhost:8000/api/notes/view?id=${targetData.info.parent_id}`);
            setViewData(parentRes.data);
@@ -94,46 +158,46 @@ const NotesPage = () => {
   }, [viewData.items, sortConfig]);
 
   const saveNote = async (newTitle, newContent) => {
-    // 1. 安全检查：如果没打开文件或者是文件夹，直接返回
+    // 安全检查
     if (!activeFile || activeFile.type !== 'file') return;
     
-    // 2. 准备数据：优先使用传入的参数(来自子组件的最新值)，否则使用当前state
     const contentToSave = newContent !== undefined ? newContent : content;
     const titleToSave = newTitle !== undefined ? newTitle : activeFile.name;
 
     try {
-        // 3. 发送请求给后端 (后端需要支持 name 字段更新)
+        // ✅ 关键修复：使用 activeFile.id 而不是 currentId 
+        // 因为当你点击左侧文件夹浏览时，currentId 已经变了，但你还在编辑原来的文件 
         await axios.post("http://localhost:8000/api/notes/save", {
-            id: currentId,
+            id: activeFile.id,
             content: contentToSave,
             name: titleToSave
         });
         
-        // 4. 前端状态更新 (无需刷新页面)
-        // 更新当前正在编辑的文件对象，防止它变回旧名字
+        // 更新当前文件状态
         setActiveFile(prev => ({ ...prev, name: titleToSave, content: contentToSave }));
         
-        // 更新左侧列表中的显示
-        setViewData(prev => ({
+        // 更新列表显示 (只有当该文件在当前视图列表中时才更新)
+        setViewData(prev => ({ 
             ...prev,
             items: prev.items.map(item =>
-                item.id === currentId ? { ...item, name: titleToSave } : item
+                // ✅ 关键修复：匹配 activeFile.id 
+                item.id === activeFile.id ? { ...item, name: titleToSave } : item
             )
         }));
         
-        // 可选：给个轻微的反馈
-        console.log("Saved successfully");
         
-    } catch (e) {
-        console.error(e);
-        alert("Save failed");
+        // ✅ 确保这里有 Toast 
+        showToast("✅ Note Saved!"); 
+        
+    } catch (e) { 
+        showToast("❌ Save Failed"); 
     }
   };
 
   const createItem = async () => {
     if (!newItemName.trim()) return;
     const parentId = viewData.info.type === 'file' ? viewData.info.parent_id : viewData.info.id;
-    await axios.post("http://localhost:8000/api/notes/create", { parent: parentId || 'root', name: newItemName, type: newItemType });
+    await axios.post("http://localhost:8000/api/notes/create", { parent_id: parentId || 'root', name: newItemName, type: newItemType });
     setShowCreateModal(false);
     setNewItemName("");
     loadNode(parentId || 'root');
@@ -168,9 +232,72 @@ const NotesPage = () => {
   const insertLink = () => { const id = prompt("Enter Note ID:"); if(id) setContent(prev => prev + ` [[note:${id}]]`); };
   const insertQuestion = () => { const id = prompt("Enter Q ID:"); if(id) setContent(prev => prev + ` [[${id}]]`); };
 
+  // === 交互函数：文件操作相关 ===
+  
+  // 1. 提交重命名 (优化版：同步更新 activeFile 防止编辑器刷新)
+  const submitRename = async () => { 
+      if (!newItemName || !ctxMenu.item) return; 
+      try { 
+          await axios.post("http://localhost:8000/api/notes/save", { id: ctxMenu.item.id, name: newItemName }); 
+          
+          // ✅ 关键：如果重命名的是当前打开的文件，直接更新 state，触发 NoteEditor 内部 useEffect 更新标题
+          // 因为 ID 没变，NoteEditor 不会卸载，也就不会发生淡入淡出的闪烁
+          if (activeFile && activeFile.id === ctxMenu.item.id) {
+              setActiveFile(prev => ({ ...prev, name: newItemName }));
+          }
+
+          loadNode(viewData.info.id); // 刷新左侧列表 
+          setShowRenameModal(false); 
+          showToast("✅ Renamed Successfully"); 
+      } catch(e) { showToast("❌ Rename Failed"); } 
+  }; 
+
+  // 2. 提交删除 
+  const submitDelete = async () => { 
+      if (!ctxMenu.item) return; 
+      try { 
+          await axios.post("http://localhost:8000/api/notes/delete", { id: ctxMenu.item.id }); 
+          loadNode(viewData.info.id); 
+          if(activeFile?.id === ctxMenu.item.id) setActiveFile(null); // 如果删的是当前文件，关闭它 
+          setShowDeleteModal(false); 
+          showToast("🗑️ Deleted Item"); 
+      } catch(e) { showToast("❌ Delete Failed"); } 
+  }; 
+
+  // 3. 提交移动 (核心新功能) 
+  // 3. 提交移动 (升级版：移动到当前视图所在的目录)
+  const submitMove = async () => {
+      const targetId = moveViewData.info.id;
+      
+      // 校验：不能移动到自己里面，也不能原地移动
+      if (!ctxMenu.item) return;
+      if (targetId === ctxMenu.item.id) return showToast("⚠️ Cannot move to itself");
+      if (targetId === ctxMenu.item.parent_id) return showToast("⚠️ Already here");
+
+      try {
+          await axios.post("http://localhost:8000/api/notes/save", { id: ctxMenu.item.id, parent_id: targetId });
+          
+          loadNode(viewData.info.id); // 刷新主界面列表
+          setShowMoveModal(false);
+          showToast(`✅ Moved to "${moveViewData.info.name}"`);
+      } catch(e) { showToast("❌ Move Failed"); }
+  };
+
+  // --- 专用 Handler: 打开引用选择器 (避免内联函数导致重渲染) --- 
+  const handleOpenLinkModal = () => { 
+      setRefMode('note'); 
+      loadMoveNode('root'); 
+      setShowRefModal(true); 
+  }; 
+
+  const handleOpenQuestionModal = () => { 
+      // 这里未来可以扩展为打开错题选择器 
+      showToast("🚧 Question Picker coming soon"); 
+  }; 
+
   return (
     <div 
-      className="fixed inset-0 bg-[#f8fafc] dark:bg-[#0f172a] text-slate-800 dark:text-slate-100 font-sans overflow-hidden flex flex-col"
+      className="fixed inset-0 bg-transparent text-slate-800 dark:text-slate-100 font-sans overflow-hidden flex flex-col"
       onClick={() => setCtxMenu({ ...ctxMenu, show: false })}
       onContextMenu={(e) => setCtxMenu({ ...ctxMenu, show: false })} // 再次右键关闭之前的菜单
     >
@@ -206,20 +333,220 @@ const NotesPage = () => {
                 onContextMenu={handleContextMenu} // ✨ 传递右键处理
             />
         </div>
-        {/* ❌ 这里的旧代码删掉：不要 layout，不要 max-w-3xl，不要 flex justify-center */}
-        {/* ✅ 新代码：直接用一个 w-full 占满右侧空间 */}
-        <div className="h-full w-full overflow-hidden">
-            <NoteEditor 
-                // ✨ 优先使用 activeFile (文件)，如果没有则使用 viewData.info (文件夹/空)
-                info={activeFile || viewData.info}
-                content={content}
-                setContent={setContent}
-                onSave={saveNote}
-                onLoadNode={loadNode}
-                onInsertLink={insertLink}
-                onInsertQuestion={insertQuestion}
-                viewMode={viewMode} setViewMode={setViewMode}
-            />
+        {/* --- 编辑器区域：增加进出场动画 --- */}
+        <div className="h-full w-full overflow-hidden flex justify-center">
+            <AnimatePresence mode="wait">
+                <motion.div 
+                    // ✅ 核心修复：Key 绑定到 activeFile.id 
+                    // 1. 如果有打开的文件，key 就是文件ID。此时点击左侧文件夹(currentId变化)不会影响这里，画面保持静止。
+                    // 2. 如果切换到另一个文件，key 变化，触发淡入淡出。
+                    // 3. 如果没有文件(activeFile为null)，key 为 "empty"，显示空状态。
+                    key={activeFile ? activeFile.id : "empty_state"} 
+                    
+                    initial={{ opacity: 0, scale: 0.95 }}     
+                    animate={{ opacity: 1, scale: 1 }}       
+                    exit={{ opacity: 0, scale: 0.95 }}        
+                    transition={{ duration: 0.2, ease: "easeInOut" }} 
+                    className="h-full w-full flex justify-center" 
+                >
+                    <NoteEditor 
+                        info={activeFile || viewData.info}
+                        content={content}
+                        setContent={setContent}
+                        onSave={saveNote}
+                        onLoadNode={loadNode}
+                        
+                        // ✅ 修改：使用上面定义的稳定函数，不再使用内联箭头函数 
+                        onInsertLink={handleOpenLinkModal} 
+                        onInsertQuestion={handleOpenQuestionModal} 
+                        
+                        viewMode={viewMode} setViewMode={setViewMode}
+                        aiOpen={aiOpen} 
+                    />
+                </motion.div>
+
+                {/* === 新增：Toast 和模态框 === */}
+                
+                {/* 1. 绿色呼吸光晕 Toast */} 
+                {toastMsg && ( 
+                  <motion.div 
+                      initial={{ y: -50, opacity: 0 }} 
+                      animate={{ 
+                          y: 0, opacity: 1, 
+                          boxShadow: ["0 0 0 0px rgba(74, 222, 128, 0)", "0 0 0 4px rgba(74, 222, 128, 0.3)", "0 0 0 0px rgba(74, 222, 128, 0)"] 
+                      }} 
+                      exit={{ y: -50, opacity: 0 }} 
+                      transition={{ boxShadow: { duration: 1.5, repeat: Infinity, ease: "easeInOut" } }} 
+                      className="absolute top-6 left-1/2 -translate-x-1/2 z-[1000] px-6 py-3 rounded-full backdrop-blur-md bg-green-500/10 border border-green-500 text-green-600 dark:text-green-400 font-bold shadow-xl flex items-center gap-2" 
+                  > 
+                      <Icons.Check className="w-5 h-5" /> {toastMsg} 
+                  </motion.div> 
+                )} 
+
+                {/* 2. 重命名模态框 (Rename Modal) */} 
+                {showRenameModal && ( 
+                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} 
+                        className="fixed inset-0 z-[300] bg-black/40 backdrop-blur-md flex items-center justify-center" onClick={() => setShowRenameModal(false)}> 
+                        <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-2xl w-80 border border-white/10" onClick={e => e.stopPropagation()}> 
+                            <h3 className="font-bold text-xl mb-4 text-slate-800 dark:text-white">Rename Item</h3> 
+                            <input autoFocus type="text" className="w-full p-4 rounded-xl bg-gray-100 dark:bg-black/20 border-none outline-none mb-6 font-bold dark:text-white" 
+                                value={newItemName} onChange={e => setNewItemName(e.target.value)} onKeyDown={e => e.key === 'Enter' && submitRename()} /> 
+                            <div className="flex gap-3"> 
+                                <button onClick={() => setShowRenameModal(false)} className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-white/5 font-bold text-sm hover:opacity-80 dark:text-gray-300">Cancel</button> 
+                                <button onClick={submitRename} className="flex-1 py-3 rounded-xl bg-blue-500 text-white font-bold text-sm hover:bg-blue-600">Save</button> 
+                            </div> 
+                        </div> 
+                    </motion.div> 
+                )}
+
+                {/* 3. 移动模态框 (Move Modal) - 列出当前目录下的文件夹 */}
+                {showMoveModal && (
+          <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }}
+              className="fixed inset-0 z-[300] bg-black/40 backdrop-blur-sm flex items-center justify-center" 
+              onClick={() => setShowMoveModal(false)}
+          >
+              <div 
+                  className="bg-white/80 dark:bg-[#1e293b]/80 backdrop-blur-2xl p-0 rounded-2xl shadow-2xl w-[500px] max-w-[90vw] border border-white/40 dark:border-white/10 flex flex-col h-[500px] overflow-hidden" 
+                  onClick={e => e.stopPropagation()}
+              >
+                  
+                  {/* --- Header & Breadcrumbs --- */}
+                  <div className="p-4 border-b border-gray-200/50 dark:border-white/10 shrink-0 bg-white/50 dark:bg-white/5">
+                      <h3 className="text-base font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2">
+                          <Icons.Move className="w-5 h-5 text-blue-500"/> 
+                          <span>Move Item</span>
+                      </h3>
+                      
+                      {/* Win11 Style Breadcrumb Bar */}
+                      <div className="flex items-center gap-1 bg-white dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm overflow-x-auto no-scrollbar">
+                          {/* 根目录图标 */}
+                          <button 
+                             onClick={() => loadMoveNode('root')}
+                             className={`p-1 rounded hover:bg-gray-100 dark:hover:bg-white/10 transition-colors ${moveViewData.info.id === 'root' ? 'text-blue-500' : 'text-gray-500 dark:text-gray-400'}`}
+                          >
+                             <Icons.FolderArrow className="w-4 h-4" />
+                          </button>
+                          
+                          {/* 面包屑路径 */}
+                          {moveViewData.breadcrumbs.map((crumb, idx) => (
+                              <div key={crumb.id} className="flex items-center gap-1 shrink-0">
+                                  <span className="text-gray-300 dark:text-gray-600">/</span>
+                                  <button 
+                                      onClick={() => loadMoveNode(crumb.id)}
+                                      className={`px-2 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-white/10 transition-colors font-medium truncate max-w-[100px]
+                                        ${idx === moveViewData.breadcrumbs.length - 1 ? 'text-slate-800 dark:text-white font-bold' : 'text-gray-500 dark:text-gray-400'}
+                                      `}
+                                  >
+                                      {crumb.name}
+                                  </button>
+                              </div>
+                          ))}
+                      </div>
+                  </div>
+                  
+                  {/* --- Folder List (Browser) --- */}
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-2 bg-gray-50/50 dark:bg-transparent">
+                      {isMoveLoading ? (
+                          <div className="flex flex-col items-center justify-center h-full opacity-50 gap-2">
+                              <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                              <span className="text-xs font-bold">Loading...</span>
+                          </div>
+                      ) : (
+                          <div className="space-y-1">
+                              {/* 上一级入口 */}
+                              {moveViewData.info.id !== 'root' && (
+                                  <div 
+                                      onClick={() => loadMoveNode(moveViewData.info.parent_id || 'root')}
+                                      className="group flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 hover:shadow-sm border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all"
+                                  >
+                                      <div className="w-10 h-10 rounded-xl bg-gray-200 dark:bg-white/10 flex items-center justify-center text-gray-500 group-hover:text-blue-500 transition-colors">
+                                          <Icons.ArrowUp className="w-5 h-5"/>
+                                      </div>
+                                      <div className="flex-1">
+                                          <div className="font-bold text-sm text-slate-700 dark:text-slate-200">..</div>
+                                          <div className="text-[10px] text-gray-400 font-bold uppercase">Parent Directory</div>
+                                      </div>
+                                  </div>
+                              )}
+
+                              {/* 子文件夹列表 */}
+                              {moveViewData.items
+                                  .filter(i => i.type === 'folder' && i.id !== ctxMenu.item?.id) // 排除文件和自己
+                                  .map(folder => (
+                                  <div 
+                                      key={folder.id} 
+                                      onClick={() => loadMoveNode(folder.id)} // ✅ 核心交互：点击进入下一层
+                                      className="group flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 hover:shadow-sm border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all"
+                                  >
+                                      <div className="w-10 h-10 rounded-xl bg-yellow-100 dark:bg-yellow-500/10 flex items-center justify-center text-yellow-600 dark:text-yellow-500 group-hover:scale-110 transition-transform">
+                                          <Icons.FolderArrow className="w-5 h-5"/>
+                                      </div>
+                                      <div className="flex-1 min-w-0">
+                                          <div className="font-bold text-sm text-slate-700 dark:text-slate-200 truncate">{folder.name}</div>
+                                          <div className="text-[10px] text-gray-400 font-bold">{folder.date || 'Folder'}</div>
+                                      </div>
+                                      <Icons.ArrowDown className="w-4 h-4 text-gray-300 -rotate-90 group-hover:translate-x-1 transition-transform" />
+                                  </div>
+                              ))}
+
+                              {/* 空状态提示 */}
+                              {moveViewData.items.filter(i => i.type === 'folder').length === 0 && (
+                                  <div className="py-10 text-center text-gray-400 text-xs font-bold opacity-60">
+                                      No subfolders here
+                                  </div>
+                              )}
+                          </div>
+                      )}
+                  </div>
+                  
+                  {/* --- Footer Action Bar --- */}
+                  <div className="p-4 border-t border-gray-200/50 dark:border-white/10 bg-white/50 dark:bg-white/5 backdrop-blur-md shrink-0 flex items-center justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                          <div className="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-0.5">Moving to</div>
+                          <div className="font-bold text-sm text-slate-800 dark:text-white truncate flex items-center gap-2">
+                              <Icons.FolderArrow className="w-4 h-4 text-blue-500" />
+                              /{moveViewData.breadcrumbs.map(b => b.name).join('/')}
+                          </div>
+                      </div>
+                      
+                      <div className="flex gap-2 shrink-0">
+                          <button 
+                              onClick={() => { setShowMoveModal(false); setSelectedMoveTarget(null); }} 
+                              className="px-4 py-2.5 rounded-xl font-bold text-sm text-slate-600 dark:text-slate-300 hover:bg-gray-200 dark:hover:bg-white/10 transition-colors"
+                          >
+                              Cancel
+                          </button>
+                          <button 
+                            onClick={submitMove} 
+                            className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-sm shadow-lg shadow-blue-500/30 transition-all active:scale-95 flex items-center gap-2"
+                          >
+                              <span>Move Here</span>
+                              <Icons.Check className="w-4 h-4" />
+                          </button>
+                      </div>
+                  </div>
+
+              </div>
+          </motion.div>
+      )}
+
+                {/* 4. 删除确认模态框 (Delete Modal) */}
+                {showDeleteModal && (
+                    <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
+                        className="fixed inset-0 z-[300] bg-black/40 backdrop-blur-md flex items-center justify-center" onClick={() => setShowDeleteModal(false)}>
+                        <div className="bg-white dark:bg-slate-800 p-6 rounded-3xl shadow-2xl w-80 border border-white/10" onClick={e => e.stopPropagation()}>
+                            <div className="w-12 h-12 bg-red-100 dark:bg-red-500/20 rounded-full flex items-center justify-center text-red-500 mb-4 mx-auto">
+                                <Icons.Trash className="w-6 h-6" />
+                            </div>
+                            <h3 className="font-bold text-xl mb-2 text-center text-slate-800 dark:text-white">Delete Item?</h3>
+                            <div className="flex gap-3 mt-6">
+                                <button onClick={() => setShowDeleteModal(false)} className="flex-1 py-3 rounded-xl bg-gray-100 dark:bg-white/5 font-bold text-sm hover:opacity-80 dark:text-gray-300">Cancel</button>
+                                <button onClick={submitDelete} className="flex-1 py-3 rounded-xl bg-red-500 text-white font-bold text-sm hover:bg-red-600 shadow-lg shadow-red-500/30">Delete</button>
+                            </div>
+                        </div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
         </div>
         <AIAssistant isOpen={aiOpen} />
       </div>
@@ -267,17 +594,28 @@ const NotesPage = () => {
           onClick={e => e.stopPropagation()}
         >
           {ctxMenu.item ? (
-            // --- 针对文件的菜单 ---
             <>
-              <div className="px-3 py-2 text-[10px] font-bold uppercase opacity-50 border-b border-white/10 mb-1 text-slate-500 dark:text-slate-400 truncate">
+              <div className="px-4 py-2 text-[10px] font-bold uppercase opacity-40 border-b border-gray-200 dark:border-white/10 mb-1 text-slate-500 dark:text-slate-400 truncate">
                 {ctxMenu.item.name}
               </div>
-              <button onClick={() => { setShowInfoModal(true); setCtxMenu({...ctxMenu, show: false}); }} className="text-left px-4 py-2 text-sm font-bold hover:bg-blue-500 hover:text-white transition-colors dark:text-gray-200 flex items-center gap-2">
-                <Icons.Info className="w-4 h-4 opacity-70" /> Info
+              
+              {/* 重命名按钮 */}
+              <button onClick={() => { setNewItemName(ctxMenu.item.name); setShowRenameModal(true); setCtxMenu({...ctxMenu, show: false}); }} className="text-left px-4 py-2.5 text-sm font-bold hover:bg-blue-500 hover:text-white transition-colors dark:text-gray-200 flex items-center gap-3">
+                 <span className="opacity-70">✎</span> Rename
               </button>
-              <button onClick={handleRename} className="text-left px-4 py-2 text-sm font-bold hover:bg-blue-500 hover:text-white transition-colors dark:text-gray-200">Rename</button>
-              <div className="h-px bg-gray-200 dark:bg-white/10 my-1"></div>
-              <button onClick={handleDelete} className="text-left px-4 py-2 text-sm font-bold text-red-500 hover:bg-red-500 hover:text-white transition-colors">Delete</button>
+              
+              {/* #注释 找到右键菜单中的 Move 按钮，修改 onClick */}
+              {/* ✅ 修改：绑定新的打开函数 */}
+              <button onClick={() => { openMoveModal(); setCtxMenu({...ctxMenu, show: false}); }} className="text-left px-4 py-2.5 text-sm font-bold hover:bg-blue-500 hover:text-white transition-colors dark:text-gray-200 flex items-center gap-3">
+                 <Icons.FolderArrow className="w-4 h-4 opacity-70" /> Move to...
+              </button>
+
+              <div className="h-px bg-gray-200 dark:bg-white/10 my-1 mx-4"></div>
+              
+              {/* 删除按钮 */}
+              <button onClick={() => { setShowDeleteModal(true); setCtxMenu({...ctxMenu, show: false}); }} className="text-left px-4 py-2.5 text-sm font-bold text-red-500 hover:bg-red-500 hover:text-white transition-colors flex items-center gap-3">
+                 <Icons.Trash className="w-4 h-4 opacity-70" /> Delete
+              </button>
             </>
           ) : (
             // --- 针对空白处的菜单 ---
@@ -307,6 +645,81 @@ const NotesPage = () => {
           )}
         </div>
       )}
+
+      {/* 4. 引用选择器 (Reference Picker Modal) */}
+      <AnimatePresence>
+        {showRefModal && (
+          <motion.div initial={{ scale: 0.95, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.95, opacity: 0 }} 
+              className="fixed inset-0 z-[300] bg-black/40 backdrop-blur-sm flex items-center justify-center" 
+              onClick={() => setShowRefModal(false)} 
+          > 
+              <div 
+                  className="bg-white/80 dark:bg-[#1e293b]/80 backdrop-blur-2xl p-0 rounded-2xl shadow-2xl w-[500px] max-w-[90vw] border border-white/40 dark:border-white/10 flex flex-col h-[500px] overflow-hidden" 
+                  onClick={e => e.stopPropagation()} 
+              > 
+                  {/* Header */} 
+                  <div className="p-4 border-b border-gray-200/50 dark:border-white/10 shrink-0 bg-white/50 dark:bg-white/5"> 
+                      <h3 className="text-base font-bold text-slate-800 dark:text-white mb-3 flex items-center gap-2"> 
+                          <Icons.SortAlpha className="w-5 h-5 text-purple-500"/> 
+                          <span>Select Note to Link</span> 
+                      </h3> 
+                      {/* 面包屑导航 (复用 moveViewData) */} 
+                      <div className="flex items-center gap-1 bg-white dark:bg-black/20 border border-gray-200 dark:border-white/10 rounded-lg px-3 py-2 text-sm overflow-x-auto no-scrollbar"> 
+                          <button onClick={() => loadMoveNode('root')} className="p-1 rounded hover:bg-gray-100 dark:hover:bg-white/10 text-blue-500"> 
+                             <Icons.FolderArrow className="w-4 h-4" /> 
+                          </button> 
+                          {moveViewData.breadcrumbs.map((crumb) => ( 
+                              <div key={crumb.id} className="flex items-center gap-1 shrink-0"> 
+                                  <span className="text-gray-300 dark:text-gray-600">/</span> 
+                                  <button onClick={() => loadMoveNode(crumb.id)} className="px-2 py-0.5 rounded hover:bg-gray-100 dark:hover:bg-white/10 font-medium truncate max-w-[100px] text-gray-500 dark:text-gray-400"> 
+                                      {crumb.name} 
+                                  </button> 
+                              </div> 
+                          ))} 
+                      </div> 
+                  </div> 
+
+                  {/* Body: File List */} 
+                  <div className="flex-1 overflow-y-auto custom-scrollbar p-2"> 
+                      <div className="space-y-1"> 
+                          {/* 上一级 */} 
+                          {moveViewData.info.id !== 'root' && ( 
+                              <div onClick={() => loadMoveNode(moveViewData.info.parent_id || 'root')} className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all opacity-70 hover:opacity-100"> 
+                                  <div className="w-8 h-8 rounded-lg bg-gray-200 dark:bg-white/10 flex items-center justify-center"><Icons.ArrowUp className="w-4 h-4"/></div> 
+                                  <span className="font-bold text-sm">.. Up Level</span> 
+                              </div> 
+                          )} 
+
+                          {/* 文件夹 (点击进入) */} 
+                          {moveViewData.items.filter(i => i.type === 'folder').map(folder => ( 
+                              <div key={folder.id} onClick={() => loadMoveNode(folder.id)} className="flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-white dark:hover:bg-white/5 border border-transparent hover:border-gray-200 dark:hover:border-white/5 transition-all"> 
+                                  <div className="w-8 h-8 rounded-lg bg-yellow-100 dark:bg-yellow-500/20 text-yellow-600 flex items-center justify-center"><Icons.FolderArrow className="w-4 h-4"/></div> 
+                                  <span className="font-bold text-sm flex-1 truncate">{folder.name}</span> 
+                                  <Icons.ArrowDown className="w-3 h-3 -rotate-90 opacity-30"/> 
+                              </div> 
+                          ))} 
+
+                          {/* 笔记文件 (点击选中/插入) */} 
+                          {moveViewData.items.filter(i => i.type === 'file').map(file => ( 
+                              <div key={file.id} onClick={() => handleInsertRef(file)} className="group flex items-center gap-3 p-3 rounded-xl cursor-pointer hover:bg-blue-50 dark:hover:bg-blue-500/10 border border-transparent hover:border-blue-200 dark:hover:border-blue-500/30 transition-all"> 
+                                  <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-500/20 text-blue-600 flex items-center justify-center group-hover:scale-110 transition-transform"> 
+                                      <Icons.SortAlpha className="w-4 h-4"/> 
+                                  </div> 
+                                  <div className="flex-1 min-w-0"> 
+                                      <div className="font-bold text-sm text-slate-700 dark:text-slate-200 truncate">{file.name}</div> 
+                                      <div className="text-[10px] text-gray-400">{file.date}</div> 
+                                  </div> 
+                                  <button className="px-3 py-1 bg-blue-500 text-white text-xs font-bold rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"> 
+                                      Insert 
+                                  </button> 
+                              </div> 
+                          ))} 
+                      </div> 
+                  </div> 
+              </div> 
+          </motion.div> 
+        )} 
+      </AnimatePresence>
 
     </div>
   );
